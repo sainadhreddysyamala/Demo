@@ -1,0 +1,82 @@
+const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
+const { v4: uuidv4 } = require('uuid');
+
+mongoose.connect('mongodb://localhost:27017/TravelTrove', {
+  useNewUrlParser: true,
+  useUnifiedTopology: true
+})
+.then(() => console.log('✅ MongoDB connected: TravelTrove'))
+.catch(err => {
+  console.error('❌ MongoDB connection error:', err.message);
+  process.exit(1);
+});
+
+
+const UserSchema = new mongoose.Schema({
+  userId: { type: String, default: uuidv4, unique: true },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  password: { type: String, required: true, minlength: 6 }
+}, { timestamps: true });
+
+// Hash password before saving
+UserSchema.pre('save', async function (next) {
+  if (!this.isModified('password')) return next();
+  try {
+    const salt = await bcrypt.genSalt(10);
+    this.password = await bcrypt.hash(this.password, salt);
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+
+UserSchema.methods.comparePassword = function (candidatePassword) {
+  return bcrypt.compare(candidatePassword, this.password);
+};
+
+const TravelTroveSchema = new mongoose.Schema({
+  type: { 
+    type: String, 
+    enum: ['Destination', 'Itinerary', 'Review', 'Favorite'], 
+    required: true 
+  },
+
+  // Owner
+  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+
+  // ================= Destination fields =================
+  destinationId: { type: String, default: uuidv4 },
+  title: { type: String, trim: true },
+  summary: { type: String },
+  description: { type: String },
+  photos: [String],
+  recommendations: {
+    lodging: [{ name: String, url: String }],
+    dining: [{ name: String, url: String }],
+    activities: [String]
+  },
+
+  // ================= Itinerary fields =================
+  itineraryId: { type: String, default: uuidv4 },
+  destination: { type: mongoose.Schema.Types.ObjectId, ref: 'TravelTrove' }, // link to destination
+  startDate: Date,
+  endDate: Date,
+  duration: [{ day: Number }],
+
+  // ================= Review fields =================
+  reviewId: { type: String, default: uuidv4 },
+  rating: { type: Number, min: 1, max: 10 },
+  comment: { type: String },
+
+  // ================= Favorite fields =================
+  favoriteId: { type: String, default: uuidv4 },
+  favType: { type: String, enum: ['Destination', 'Itinerary'] },
+  item: { type: mongoose.Schema.Types.ObjectId, refPath: 'favType' }
+
+}, { timestamps: true });
+
+
+module.exports = mongoose.model('User', UserSchema);
+module.exports = mongoose.model('TravelTrove_data', TravelTroveSchema);
